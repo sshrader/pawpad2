@@ -1,9 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Pawpad logo"><defs><linearGradient id="gd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb347"/><stop offset="1" stop-color="#ff7a45"/></linearGradient></defs><rect width="1024" height="1024" rx="256" fill="url(#gd)"/>
-<path d="M222 470 L262 170 L470 310 Z" fill="#3a2619"/><path d="M802 470 L762 170 L554 310 Z" fill="#3a2619"/>
-<path d="M290 360 L304 250 L398 316 Z" fill="#ff9bb0"/><path d="M734 360 L720 250 L626 316 Z" fill="#ff9bb0"/>
-<ellipse cx="512" cy="590" rx="320" ry="280" fill="#3a2619"/>
-<circle cx="390" cy="540" r="96" fill="#ffd54a"/><circle cx="634" cy="540" r="96" fill="#ffd54a"/>
-<circle cx="390" cy="540" r="72" fill="none" stroke="#e8a317" stroke-width="12"/><circle cx="634" cy="540" r="72" fill="none" stroke="#e8a317" stroke-width="12"/>
-<rect x="378" y="500" width="24" height="80" rx="12" fill="#c98a0c"/><rect x="622" y="500" width="24" height="80" rx="12" fill="#c98a0c"/>
-<path d="M470 650h84l-42 48z" fill="#ff9bb0"/>
-<path d="M512 698v20M512 718c-20 22-52 22-68 0M512 718c20 22 52 22 68 0" fill="none" stroke="#fff3dc" stroke-width="14" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Pawpad logo">
+  <defs><linearGradient id="gi" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a3a27"/><stop offset="1" stop-color="#2f1c12"/></linearGradient></defs>
+  <rect width="1024" height="1024" rx="256" fill="url(#gi)"/>
+  <!-- ears -->
+  <path d="M214 500 C190 360 220 210 262 168 C300 150 420 236 462 306 Z" fill="#ee8f3f"/>
+  <path d="M810 500 C834 360 804 210 762 168 C724 150 604 236 562 306 Z" fill="#ee8f3f"/>
+  <path d="M276 420 C268 330 282 262 304 236 C340 250 394 296 414 332 Z" fill="#ffc9a0"/>
+  <path d="M748 420 C756 330 742 262 720 236 C684 250 630 296 610 332 Z" fill="#ffc9a0"/>
+  <!-- head -->
+  <path d="M512 262 C720 262 852 392 852 580 C852 760 700 850 512 850 C324 850 172 760 172 580 C172 392 304 262 512 262 Z" fill="#ee8f3f"/>
+  <!-- cream cheeks and muzzle -->
+  <path d="M172 600 C190 520 300 520 372 600 C420 650 450 700 512 700 C574 700 604 650 652 600 C724 520 834 520 852 600 C846 770 700 850 512 850 C324 850 178 770 172 600 Z" fill="#fff1de"/>
+  <ellipse cx="512" cy="648" rx="150" ry="112" fill="#fff8ee"/>
+  <!-- eyebrow dots -->
+  <circle cx="382" cy="392" r="22" fill="#fff1de"/><circle cx="642" cy="392" r="22" fill="#fff1de"/>
+  <!-- coin eyes -->
+  <g><circle cx="382" cy="500" r="78" fill="#ffd54a"/><circle cx="382" cy="500" r="58" fill="none" stroke="#e8a317" stroke-width="11"/><rect x="371" y="466" width="22" height="68" rx="11" fill="#c98a0c"/></g>
+  <g><circle cx="642" cy="500" r="78" fill="#ffd54a"/><circle cx="642" cy="500" r="58" fill="none" stroke="#e8a317" stroke-width="11"/><rect x="631" y="466" width="22" height="68" rx="11" fill="#c98a0c"/></g>
+  <!-- nose, mouth, tongue -->
+  <path d="M512 640 L512 700" stroke="#2b1a10" stroke-width="16" stroke-linecap="round" fill="none"/>
+  <path d="M512 700 C490 736 440 736 420 702 M512 700 C534 736 584 736 604 702" stroke="#2b1a10" stroke-width="16" stroke-linecap="round" fill="none"/>
+  <path d="M472 728 C472 780 552 780 552 728 C536 744 488 744 472 728 Z" fill="#ff8fa0"/>
+  <ellipse cx="512" cy="618" rx="54" ry="38" fill="#2b1a10"/><ellipse cx="496" cy="606" rx="14" ry="8" fill="#fff" opacity=".35"/>
+</svg>
