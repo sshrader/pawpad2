@@ -37,7 +37,7 @@ export default function Launch({ balance, onCreated }: { balance: number | null;
           <section className="card">
             <h3>What happens</h3>
             <ol className="how">
-              <li>Your image and details are stored on IPFS.</li>
+              <li>Your image and details are saved as your coin's metadata.</li>
               <li>You approve one transaction in your wallet.</li>
               <li>The server checks the chain, then pairs your cat.</li>
               <li>Your pet writes its first diary entry within seconds.</li>

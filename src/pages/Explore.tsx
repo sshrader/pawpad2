@@ -4,6 +4,11 @@ import { CURVE_ON } from '../config';
 import { href } from '../router';
 import CoinCard from '../components/CoinCard';
 import PetPark from '../components/PetPark';
+import PetAvatar from '../components/PetAvatar';
+import { PET_ROSTER } from '../lib/pets';
+
+// Three cats and three dogs for the hero.
+const WALL = [...PET_ROSTER.filter((p) => p.species === 'cat').slice(0, 3), ...PET_ROSTER.filter((p) => p.species === 'dog').slice(0, 3)];
 
 export default function Explore() {
   const [coins, setCoins] = useState<Coin[] | null>(null);
@@ -56,7 +61,7 @@ export default function Explore() {
       <section className="hero">
         <div>
           <p className="eyebrow mono">Solana memecoin launchpad · AI pets</p>
-          <h1>Launch a coin. Adopt a pet.</h1>
+          <h1>Launch a coin. <em>Adopt a pet.</em></h1>
           <p className="lede">
             Every coin on Pawpad is paired with a random AI cat or dog that writes its lore, chats with its holders, and roams a shared pixel park with
             every other coin's pet. Meet yours the moment you launch.
@@ -71,6 +76,15 @@ export default function Explore() {
             <a className="btn primary" href={href.launch}>Launch a coin</a>
             <a className="btn" href={href.wire}>Read the Paw Wire</a>
           </div>
+        </div>
+        <div className="petwall" aria-label="Some of the pets waiting to be paired with a coin">
+          <span className="say">pick me!</span>
+          {WALL.map((p) => (
+            <div className="pw" key={p.id}>
+              <PetAvatar id={p.id} name={p.name} size={96} />
+              <span>{p.name}</span>
+            </div>
+          ))}
         </div>
       </section>
 
