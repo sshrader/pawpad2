@@ -3,12 +3,81 @@ import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { PublicKey } from '@solana/web3.js';
 import { PlatformConfig } from '@raydium-io/raydium-sdk-v2';
 import { CLUSTER, PLATFORM_ID, explorerTx } from '../config';
+import { checkAdminToken } from '../lib/api';
 import { claimCreatorFees, claimPlatformFees, createPlatform, creatorFees, platformAddressFor, platformFees } from '../lib/launchlab';
 
 // Two jobs, both signed in the browser with any wallet Phantom supports (a Ledger too), so no key file ever sits on a server:
 //  1. one-time setup of Pawpad's own Raydium LaunchLab platform, which makes the site's trading fee go to your wallet
 //  2. claiming that fee, and any creator fee a wallet has earned
+const KEY = 'pp-admin-token';
+
+// Shows nothing until the server accepts ADMIN_TOKEN. The token is kept for this browser tab only.
 export default function Admin() {
+  const [unlocked, setUnlocked] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const [token, setToken] = useState('');
+  const [err, setErr] = useState('');
+
+  const unlock = useCallback(async (t: string) => {
+    setErr('');
+    setChecking(true);
+    try {
+      await checkAdminToken(t);
+      try {
+        sessionStorage.setItem(KEY, t);
+      } catch {
+        /* the page still works, it just asks again next time */
+      }
+      setUnlocked(true);
+    } catch (e) {
+      try {
+        sessionStorage.removeItem(KEY);
+      } catch {
+        /* ignore */
+      }
+      setErr(e instanceof Error ? e.message : 'Could not check the token.');
+    } finally {
+      setChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let saved = '';
+    try {
+      saved = sessionStorage.getItem(KEY) || '';
+    } catch {
+      /* ignore */
+    }
+    if (saved) void unlock(saved);
+    else setChecking(false);
+  }, [unlock]);
+
+  if (unlocked) return <AdminPanel />;
+  return (
+    <div className="wrap narrow page">
+      <h2>Admin</h2>
+      <p className="muted">This page is locked. Enter the admin token to continue.</p>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (token.trim()) void unlock(token.trim());
+        }}
+      >
+        <div className="field">
+          <label htmlFor="at">Admin token</label>
+          <input id="at" type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" />
+        </div>
+        <button className="btn primary" disabled={checking || !token.trim()}>
+          {checking ? 'Checking…' : 'Unlock'}
+        </button>
+      </form>
+      {err && <p className="error" role="alert">{err}</p>}
+    </div>
+  );
+}
+
+function AdminPanel() {
   const { connection } = useConnection();
   const wallet = useWallet();
   const [msg, setMsg] = useState('');

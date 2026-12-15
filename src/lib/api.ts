@@ -110,3 +110,9 @@ export async function getMarket(mint: string): Promise<Market> {
 export async function getAllMarkets(): Promise<Record<string, Omit<Market, 'history'>>> {
   return json(await fetch('/api/market'));
 }
+
+/** Asks the server whether this admin token is right. Throws with the server's message when it is not. */
+export async function checkAdminToken(token: string): Promise<void> {
+  const r = await fetch('/api/admin/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
+  if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error || 'Could not check the token.');
+}

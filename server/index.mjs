@@ -107,6 +107,22 @@ async function saveLocal(buffer, filename) {
 
 /* ------------------------------ routes ------------------------------ */
 
+// The /#/admin page asks for ADMIN_TOKEN before it shows anything. Not set = the page stays locked.
+// This keeps strangers off the page; the chain separately decides which wallet may claim fees.
+const ADMIN_TOKEN = (process.env.ADMIN_TOKEN || '').trim();
+const sameToken = (a, b) => {
+  const x = crypto.createHash('sha256').update(String(a)).digest();
+  const y = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(x, y);
+};
+app.post('/api/admin/check', (req, res) => {
+  if (!ADMIN_TOKEN) return bad(res, 'The admin page is locked: set ADMIN_TOKEN on the server.', 403);
+  if (!rateLimit(`admin:${req.ip}`, 8, 10 * 60_000)) return bad(res, 'Too many attempts. Try again in a few minutes.', 429);
+  const token = typeof req.body?.token === 'string' ? req.body.token : '';
+  if (!token || !sameToken(token, ADMIN_TOKEN)) return bad(res, 'Wrong token.', 401);
+  res.json({ ok: true });
+});
+
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, rpc: RPC_HOST, storage: PINATA_JWT ? 'pinata' : 'local', llm: { ...llmInfo(), callsToday: budgetUsed() } });
 });
