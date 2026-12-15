@@ -70,7 +70,7 @@ export default function CreateCoinForm({ balance, onCreated }: { balance: number
 
   function onName(v: string) {
     setName(v);
-    if (!symbolTouched) setSymbol(v.replace(/[^a-z0-9]/gi, '').slice(0, 5).toUpperCase());
+    if (!symbolTouched) setSymbol(v.replace(/[^a-z0-9]/gi, '').slice(0, 10).toUpperCase());
   }
 
   function onImage(f: File | null) {
