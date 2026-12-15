@@ -51,6 +51,8 @@ export function launchAllowed(wallet) {
   if (!rateLimit(`launch:${wallet}`, MAX_LAUNCHES, 24 * 3_600_000)) return `Launch limit reached (${MAX_LAUNCHES} per day per wallet).`;
   return null;
 }
+/** On mainnet with no platform yet, nothing may launch (a plain token would earn nothing and skip the curve). */
+export const launchBlockedBySetup = (mainnet) => mainnet && !(process.env.PLATFORM_ID || process.env.VITE_PLATFORM_ID) ? 'Launching opens once the platform is set up.' : null;
 export const launchesRestricted = () => ALLOWLIST.length > 0;
 
 /** Refuses unsafe mainnet setups. Call once at startup. Returns the network name. */
@@ -62,7 +64,11 @@ export async function checkNetwork(connection) {
   if (mainnet) {
     const problems = [];
     if (process.env.MARKET_MODE !== 'live') problems.push('MARKET_MODE must be "live" (demo shows fake prices).');
-    if (!(process.env.PLATFORM_ID || process.env.VITE_PLATFORM_ID)) problems.push('PLATFORM_ID is empty (mainnet needs your LaunchLab platform, or the site earns no fees).');
+    if (!(process.env.PLATFORM_ID || process.env.VITE_PLATFORM_ID)) {
+      // First deploy on mainnet: the platform is created from /#/admin, which needs the site running. Launching stays off until it exists.
+      if (process.env.SETUP_MODE === '1') console.warn('SETUP MODE: no PLATFORM_ID yet. Launching is switched off. Create the platform at /#/admin, set PLATFORM_ID and VITE_PLATFORM_ID, remove SETUP_MODE, redeploy.');
+      else problems.push('PLATFORM_ID is empty (mainnet needs your LaunchLab platform, or the site earns no fees). For the very first deploy set SETUP_MODE=1, create the platform at /#/admin, then set PLATFORM_ID and VITE_PLATFORM_ID and remove SETUP_MODE.');
+    }
     // Images need a public home: either IPFS (PINATA_JWT) or this site's own https address (PUBLIC_BASE_URL, files kept on the DATA_DIR volume).
     const base = process.env.PUBLIC_BASE_URL || '';
     const publicHttps = /^https:\/\//i.test(base) && !/localhost|127\.0\.0\.1/i.test(base);

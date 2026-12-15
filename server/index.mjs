@@ -12,7 +12,7 @@ import { rateLimit, budgetUsed } from './limits.mjs';
 import { listPosts, makePost, startScheduler } from './lore.mjs';
 import { getMarket } from './market.mjs';
 import { curveEnabled, verifyPool } from './curve.mjs';
-import { applyGuards, checkNetwork, launchAllowed, launchesRestricted } from './guard.mjs';
+import { applyGuards, checkNetwork, launchAllowed, launchBlockedBySetup, launchesRestricted } from './guard.mjs';
 import * as store from './store.mjs';
 
 const PORT = Number(process.env.PORT || 8787);
@@ -137,6 +137,8 @@ app.post('/api/upload', upload.single('image'), async (req, res) => {
     } catch {
       return bad(res, 'Connect your wallet first.');
     }
+    const setupBlock = launchBlockedBySetup(network === 'mainnet-beta');
+    if (setupBlock) return bad(res, setupBlock, 503);
     const blocked = launchAllowed(creatorKey); // beta allowlist + per-wallet daily limit
     if (blocked) return bad(res, blocked, 429);
     const name = clean(req.body.name, 32);
