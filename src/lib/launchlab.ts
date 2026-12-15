@@ -193,11 +193,31 @@ async function liveVault(connection: Connection, pair: VaultPair) {
   return (await connection.getAccountInfo(pair.upgraded)) ? { key: pair.upgraded, upgraded: true } : { key: pair.sdk, upgraded: false };
 }
 
-/** SOL waiting for the platform (your site's fee) in its vault. */
+/** SOL waiting for the platform in its fee vault (how newer versions of the program pay it out). */
 export async function platformFees(connection: Connection): Promise<number> {
   const v = await liveVault(connection, vaultPair.platform(program(), platform(), NATIVE_MINT));
   return vaultBalance(connection, v.key);
 }
+
+export type PoolFee = { pool: string; sol: number };
+
+/** SOL the platform has earned that still sits inside each coin's pool (how the program keeps it until someone claims per pool).
+ *  Only pools on this platform count. Pass the pool addresses of your coins. */
+export async function platformPoolFees(connection: Connection, pools: string[]): Promise<PoolFee[]> {
+  const keys = pools.map((p) => new PublicKey(p));
+  const out: PoolFee[] = [];
+  for (let i = 0; i < keys.length; i += 100) {
+    const infos = await connection.getMultipleAccountsInfo(keys.slice(i, i + 100), 'confirmed');
+    infos.forEach((info, j) => {
+      if (!info || !info.owner.equals(program())) return;
+      const pool = LaunchpadPool.decode(info.data);
+      if (!pool.platformId.equals(platform()) || pool.platformFee.isZero()) return;
+      out.push({ pool: keys[i + j].toBase58(), sol: fromUnits(pool.platformFee, QUOTE_DECIMALS) });
+    });
+  }
+  return out;
+}
+
 /** SOL waiting for a creator in their creator-fee vault. */
 export async function creatorFees(connection: Connection, creator: PublicKey): Promise<number> {
   const v = await liveVault(connection, vaultPair.creator(program(), creator, NATIVE_MINT));
@@ -222,17 +242,35 @@ async function sendLegacy(connection: Connection, wallet: WalletContextState, tx
   return signature;
 }
 
-/** The platform owner claims the site's fee. The chain only accepts the platform's claim wallet. */
-export async function claimPlatformFees(connection: Connection, wallet: WalletContextState): Promise<string> {
+/** The platform owner claims the site's fee: whatever sits in the platform vault, plus whatever each listed pool holds.
+ *  The chain only accepts the platform's claim wallet. A few pools go in one transaction; more take several approvals. */
+export async function claimPlatformFees(connection: Connection, wallet: WalletContextState, pools: string[] = []): Promise<string> {
   if (!wallet.publicKey || !wallet.sendTransaction) throw new Error('Connect a wallet first.');
-  const raydium = await loadRaydium(connection, wallet.publicKey);
+  const user = wallet.publicKey;
+  const raydium = await loadRaydium(connection, user);
   const prog = program(), plat = platform();
   const pair = vaultPair.platform(prog, plat, NATIVE_MINT);
-  const { transaction } = await raydium.launchpad.claimVaultPlatformFee({ programId: prog, platformId: plat, mintB: NATIVE_MINT, txVersion: TxVersion.LEGACY });
-  const tx = transaction as Transaction;
-  if ((await liveVault(connection, pair)).upgraded) swapKeys(tx.instructions, prog, [pair]);
-  tx.add(unwrap(wallet.publicKey));
-  return sendLegacy(connection, wallet, tx);
+  const parts: Transaction[] = [];
+  if ((await platformFees(connection)) > 0) {
+    const { transaction } = await raydium.launchpad.claimVaultPlatformFee({ programId: prog, platformId: plat, mintB: NATIVE_MINT, txVersion: TxVersion.LEGACY });
+    const tx = transaction as Transaction;
+    if ((await liveVault(connection, pair)).upgraded) swapKeys(tx.instructions, prog, [pair]);
+    parts.push(tx);
+  }
+  for (const pool of pools) {
+    const { transaction } = await raydium.launchpad.claimPlatformFee({ programId: prog, platformId: plat, platformClaimFeeWallet: user, poolId: new PublicKey(pool), txVersion: TxVersion.LEGACY });
+    parts.push(transaction as Transaction);
+  }
+  if (!parts.length) throw new Error('There is nothing to claim yet.');
+  let last = '';
+  const PER_TX = 4;
+  for (let i = 0; i < parts.length; i += PER_TX) {
+    const tx = new Transaction();
+    for (const p of parts.slice(i, i + PER_TX)) tx.add(...p.instructions.filter((ix) => !ix.programId.equals(ComputeBudgetProgram.programId)));
+    tx.add(unwrap(user));
+    last = await sendLegacy(connection, wallet, tx);
+  }
+  return last;
 }
 
 /** A coin's creator claims the creator share of the trading fee (only when the platform sets one). */

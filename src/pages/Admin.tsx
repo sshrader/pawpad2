@@ -3,8 +3,8 @@ import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { PublicKey } from '@solana/web3.js';
 import { PlatformConfig } from '@raydium-io/raydium-sdk-v2';
 import { CLUSTER, PLATFORM_ID, explorerTx } from '../config';
-import { checkAdminToken } from '../lib/api';
-import { claimCreatorFees, claimPlatformFees, createPlatform, creatorFees, platformAddressFor, platformFees } from '../lib/launchlab';
+import { checkAdminToken, listCoins } from '../lib/api';
+import { claimCreatorFees, claimPlatformFees, createPlatform, creatorFees, platformAddressFor, platformFees, platformPoolFees, type PoolFee } from '../lib/launchlab';
 
 // Two jobs, both signed in the browser with any wallet Phantom supports (a Ledger too), so no key file ever sits on a server:
 //  1. one-time setup of Pawpad's own Raydium LaunchLab platform, which makes the site's trading fee go to your wallet
@@ -84,7 +84,9 @@ function AdminPanel() {
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
   const [owner, setOwner] = useState(''); // the platform's claim wallet, read from the chain
-  const [waiting, setWaiting] = useState<number | null>(null);
+  const [platformFeePct, setPlatformFeePct] = useState<number | null>(null);
+  const [waiting, setWaiting] = useState<number | null>(null); // platform vault
+  const [poolFees, setPoolFees] = useState<PoolFee[]>([]); // fees still inside each coin's pool
   const [mine, setMine] = useState<number | null>(null);
   const [made, setMade] = useState('');
   const [feePct, setFeePct] = useState('1');
@@ -92,6 +94,7 @@ function AdminPanel() {
   const [name, setName] = useState('Pawpad');
 
   const me = wallet.publicKey?.toBase58() ?? '';
+  const poolTotal = poolFees.reduce((a, f) => a + f.sol, 0);
   const allowed = !!me && (!owner || me === owner);
 
   const load = useCallback(async () => {
@@ -100,8 +103,12 @@ function AdminPanel() {
       if (PLATFORM_ID) {
         const info = await connection.getAccountInfo(new PublicKey(PLATFORM_ID));
         if (!info) throw new Error('The platform account was not found on this network. Check VITE_PLATFORM_ID and the network.');
-        setOwner(PlatformConfig.decode(info.data).platformClaimFeeWallet.toBase58());
+        const cfg = PlatformConfig.decode(info.data);
+        setOwner(cfg.platformClaimFeeWallet.toBase58());
+        setPlatformFeePct(Number(cfg.feeRate.toString()) / 10_000);
         setWaiting(await platformFees(connection));
+        const pools = (await listCoins().catch(() => [])).map((c) => c.pool).filter((p): p is string => !!p);
+        setPoolFees(await platformPoolFees(connection, pools));
       }
       if (wallet.publicKey) setMine(await creatorFees(connection, wallet.publicKey));
     } catch (e) {
@@ -187,9 +194,17 @@ function AdminPanel() {
       {PLATFORM_ID && allowed && (
         <>
           <p>
-            Site fee waiting: <b className="mono">{waiting === null ? '…' : waiting.toFixed(6)} SOL</b>
+            Site fee waiting: <b className="mono">{waiting === null ? '…' : (waiting + poolTotal).toFixed(6)} SOL</b>
           </p>
-          <button className="btn primary" disabled={busy || !waiting} onClick={() => run(() => claimPlatformFees(connection, wallet), () => 'Claimed the site fee.')}>
+          <p className="muted small">
+            {(waiting ?? 0).toFixed(6)} SOL in the platform vault, {poolTotal.toFixed(6)} SOL still inside {poolFees.length} coin pool{poolFees.length === 1 ? '' : 's'}.
+            {platformFeePct !== null && <> Your site fee is set to {platformFeePct}%.</>}
+          </p>
+          <button
+            className="btn primary"
+            disabled={busy || (waiting ?? 0) + poolTotal <= 0}
+            onClick={() => run(() => claimPlatformFees(connection, wallet, poolFees.map((f) => f.pool)), () => 'Claimed the site fee.')}
+          >
             {busy ? 'Claiming…' : 'Claim site fee'}
           </button>
         </>
