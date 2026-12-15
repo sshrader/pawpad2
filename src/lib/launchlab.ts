@@ -218,6 +218,23 @@ export async function platformPoolFees(connection: Connection, pools: string[]):
   return out;
 }
 
+export type PoolDiag = { pool: string; found: boolean; onOurPlatform: boolean; platform: string; raisedSol: number; platformFeeSol: number; protocolFeeSol: number; status: number };
+
+/** Raw facts about each listed pool, for working out where fees went when the totals look wrong. */
+export async function poolDiagnostics(connection: Connection, pools: string[]): Promise<PoolDiag[]> {
+  const keys = pools.slice(0, 100).map((p) => new PublicKey(p));
+  const infos = await connection.getMultipleAccountsInfo(keys, 'confirmed');
+  return infos.map((info, i) => {
+    const pool = keys[i].toBase58();
+    if (!info || !info.owner.equals(program())) return { pool, found: false, onOurPlatform: false, platform: '', raisedSol: 0, platformFeeSol: 0, protocolFeeSol: 0, status: -1 };
+    const p = LaunchpadPool.decode(info.data);
+    return {
+      pool, found: true, onOurPlatform: p.platformId.equals(platform()), platform: p.platformId.toBase58(),
+      raisedSol: fromUnits(p.realB, QUOTE_DECIMALS), platformFeeSol: fromUnits(p.platformFee, QUOTE_DECIMALS), protocolFeeSol: fromUnits(p.protocolFee, QUOTE_DECIMALS), status: p.status,
+    };
+  });
+}
+
 /** SOL waiting for a creator in their creator-fee vault. */
 export async function creatorFees(connection: Connection, creator: PublicKey): Promise<number> {
   const v = await liveVault(connection, vaultPair.creator(program(), creator, NATIVE_MINT));

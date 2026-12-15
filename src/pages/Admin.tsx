@@ -4,7 +4,7 @@ import { PublicKey } from '@solana/web3.js';
 import { PlatformConfig } from '@raydium-io/raydium-sdk-v2';
 import { CLUSTER, PLATFORM_ID, explorerTx } from '../config';
 import { checkAdminToken, listCoins } from '../lib/api';
-import { claimCreatorFees, claimPlatformFees, createPlatform, creatorFees, platformAddressFor, platformFees, platformPoolFees, type PoolFee } from '../lib/launchlab';
+import { claimCreatorFees, claimPlatformFees, createPlatform, creatorFees, platformAddressFor, platformFees, platformPoolFees, poolDiagnostics, type PoolDiag, type PoolFee } from '../lib/launchlab';
 
 // Two jobs, both signed in the browser with any wallet Phantom supports (a Ledger too), so no key file ever sits on a server:
 //  1. one-time setup of Pawpad's own Raydium LaunchLab platform, which makes the site's trading fee go to your wallet
@@ -86,6 +86,7 @@ function AdminPanel() {
   const [owner, setOwner] = useState(''); // the platform's claim wallet, read from the chain
   const [platformFeePct, setPlatformFeePct] = useState<number | null>(null);
   const [waiting, setWaiting] = useState<number | null>(null); // platform vault
+  const [diag, setDiag] = useState<PoolDiag[]>([]);
   const [poolFees, setPoolFees] = useState<PoolFee[]>([]); // fees still inside each coin's pool
   const [mine, setMine] = useState<number | null>(null);
   const [made, setMade] = useState('');
@@ -109,6 +110,7 @@ function AdminPanel() {
         setWaiting(await platformFees(connection));
         const pools = (await listCoins().catch(() => [])).map((c) => c.pool).filter((p): p is string => !!p);
         setPoolFees(await platformPoolFees(connection, pools));
+        setDiag(await poolDiagnostics(connection, pools));
       }
       if (wallet.publicKey) setMine(await creatorFees(connection, wallet.publicKey));
     } catch (e) {
@@ -200,6 +202,18 @@ function AdminPanel() {
             {(waiting ?? 0).toFixed(6)} SOL in the platform vault, {poolTotal.toFixed(6)} SOL still inside {poolFees.length} coin pool{poolFees.length === 1 ? '' : 's'}.
             {platformFeePct !== null && <> Your site fee is set to {platformFeePct}%.</>}
           </p>
+          <details className="small">
+            <summary>Details for troubleshooting</summary>
+            <p className="muted">Platform: <span className="mono addr">{PLATFORM_ID}</span></p>
+            <p className="muted">Coins on this site with a pool: {diag.length}</p>
+            <ul className="checks">
+              {diag.map((d) => (
+                <li key={d.pool} className="mono small" style={{ display: 'block' }}>
+                  {d.pool.slice(0, 6)}…{d.pool.slice(-4)} · {!d.found ? 'pool not found on this network' : `${d.onOurPlatform ? 'our platform' : 'OTHER platform ' + d.platform.slice(0, 6)} · status ${d.status} · raised ${d.raisedSol.toFixed(4)} SOL · platform fee held ${d.platformFeeSol.toFixed(6)} · protocol fee held ${d.protocolFeeSol.toFixed(6)}`}
+                </li>
+              ))}
+            </ul>
+          </details>
           <button
             className="btn primary"
             disabled={busy || (waiting ?? 0) + poolTotal <= 0}
