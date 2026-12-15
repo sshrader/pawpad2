@@ -188,15 +188,21 @@ export async function swap(
 const vaultBalance = async (connection: Connection, vault: PublicKey) =>
   (await connection.getAccountInfo(vault)) ? Number((await connection.getTokenAccountBalance(vault)).value.uiAmountString) : 0;
 
-// The upgraded program's vault is used once it exists; otherwise the address the SDK knows.
-async function liveVault(connection: Connection, pair: VaultPair) {
-  return (await connection.getAccountInfo(pair.upgraded)) ? { key: pair.upgraded, upgraded: true } : { key: pair.sdk, upgraded: false };
+// A fee vault can live at either of two addresses (the SDK's, or the one newer program versions use), and both can exist.
+// Read both and report each one that holds money, so a fee is never missed because the other address was checked first.
+type Held = { key: PublicKey; upgraded: boolean; sol: number };
+async function heldIn(connection: Connection, pair: VaultPair): Promise<Held[]> {
+  const out: Held[] = [];
+  for (const [key, upgraded] of [[pair.sdk, false], [pair.upgraded, true]] as const) {
+    out.push({ key, upgraded, sol: await vaultBalance(connection, key).catch(() => 0) });
+  }
+  return out;
 }
+const sum = (h: Held[]) => h.reduce((a, v) => a + v.sol, 0);
 
 /** SOL waiting for the platform in its fee vault (how newer versions of the program pay it out). */
 export async function platformFees(connection: Connection): Promise<number> {
-  const v = await liveVault(connection, vaultPair.platform(program(), platform(), NATIVE_MINT));
-  return vaultBalance(connection, v.key);
+  return sum(await heldIn(connection, vaultPair.platform(program(), platform(), NATIVE_MINT)));
 }
 
 export type PoolFee = { pool: string; sol: number };
@@ -237,8 +243,7 @@ export async function poolDiagnostics(connection: Connection, pools: string[]): 
 
 /** SOL waiting for a creator in their creator-fee vault. */
 export async function creatorFees(connection: Connection, creator: PublicKey): Promise<number> {
-  const v = await liveVault(connection, vaultPair.creator(program(), creator, NATIVE_MINT));
-  return vaultBalance(connection, v.key);
+  return sum(await heldIn(connection, vaultPair.creator(program(), creator, NATIVE_MINT)));
 }
 
 // Fees arrive as wrapped SOL. Closing that account in the same transaction turns it back into ordinary SOL.
@@ -268,10 +273,11 @@ export async function claimPlatformFees(connection: Connection, wallet: WalletCo
   const prog = program(), plat = platform();
   const pair = vaultPair.platform(prog, plat, NATIVE_MINT);
   const parts: Transaction[] = [];
-  if ((await platformFees(connection)) > 0) {
+  for (const held of await heldIn(connection, pair)) {
+    if (held.sol <= 0) continue;
     const { transaction } = await raydium.launchpad.claimVaultPlatformFee({ programId: prog, platformId: plat, mintB: NATIVE_MINT, txVersion: TxVersion.LEGACY });
     const tx = transaction as Transaction;
-    if ((await liveVault(connection, pair)).upgraded) swapKeys(tx.instructions, prog, [pair]);
+    if (held.upgraded) swapKeys(tx.instructions, prog, [pair]); // the SDK builds the claim for its own address
     parts.push(tx);
   }
   for (const pool of pools) {
@@ -293,13 +299,20 @@ export async function claimPlatformFees(connection: Connection, wallet: WalletCo
 /** A coin's creator claims the creator share of the trading fee (only when the platform sets one). */
 export async function claimCreatorFees(connection: Connection, wallet: WalletContextState): Promise<string> {
   if (!wallet.publicKey || !wallet.sendTransaction) throw new Error('Connect a wallet first.');
-  const raydium = await loadRaydium(connection, wallet.publicKey);
+  const user = wallet.publicKey;
+  const raydium = await loadRaydium(connection, user);
   const prog = program();
-  const pair = vaultPair.creator(prog, wallet.publicKey, NATIVE_MINT);
-  const { transaction } = await raydium.launchpad.claimCreatorFee({ programId: prog, mintB: NATIVE_MINT, txVersion: TxVersion.LEGACY });
-  const tx = transaction as Transaction;
-  if ((await liveVault(connection, pair)).upgraded) swapKeys(tx.instructions, prog, [pair]);
-  tx.add(unwrap(wallet.publicKey));
+  const pair = vaultPair.creator(prog, user, NATIVE_MINT);
+  const tx = new Transaction();
+  for (const held of await heldIn(connection, pair)) {
+    if (held.sol <= 0) continue;
+    const { transaction } = await raydium.launchpad.claimCreatorFee({ programId: prog, mintB: NATIVE_MINT, txVersion: TxVersion.LEGACY });
+    const part = transaction as Transaction;
+    if (held.upgraded) swapKeys(part.instructions, prog, [pair]);
+    tx.add(...part.instructions.filter((ix) => !ix.programId.equals(ComputeBudgetProgram.programId)));
+  }
+  if (!tx.instructions.length) throw new Error('There is nothing to claim yet.');
+  tx.add(unwrap(user));
   return sendLegacy(connection, wallet, tx);
 }
 
