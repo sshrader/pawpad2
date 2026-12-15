@@ -323,6 +323,18 @@ export type PlatformSettings = { feeBps: number; creatorFeeBps: number; name: st
 /** The platform address this wallet would get (it is derived from the wallet, so one wallet has one platform per network). */
 export const platformAddressFor = (owner: PublicKey) => getPdaPlatformId(program(), owner).publicKey;
 
+/** Changes the site fee on future trades. Only the platform's admin wallet (the one that created it) can sign this. */
+export async function updatePlatformFee(connection: Connection, wallet: WalletContextState, feeBps: number): Promise<string> {
+  if (!wallet.publicKey || !wallet.sendTransaction) throw new Error('Connect a wallet first.');
+  if (!(feeBps >= 0 && feeBps <= 200)) throw new Error('The platform fee must be 0 to 2%.');
+  const raydium = await loadRaydium(connection, wallet.publicKey);
+  const { transaction } = await raydium.launchpad.updatePlatformConfig({
+    programId: program(), platformAdmin: wallet.publicKey, platformId: platform(),
+    updateInfo: { type: 'updateFeeRate', value: new BN(Math.round(feeBps * 100)) }, txVersion: TxVersion.LEGACY,
+  });
+  return sendLegacy(connection, wallet, transaction as Transaction);
+}
+
 /** Creates Pawpad's own LaunchLab platform, so the platform fee goes to the signing wallet. Returns its address. */
 export async function createPlatform(connection: Connection, wallet: WalletContextState, s: PlatformSettings): Promise<string> {
   if (!wallet.publicKey || !wallet.sendTransaction) throw new Error('Connect a wallet first.');

@@ -4,7 +4,7 @@ import { PublicKey } from '@solana/web3.js';
 import { PlatformConfig } from '@raydium-io/raydium-sdk-v2';
 import { CLUSTER, PLATFORM_ID, explorerTx } from '../config';
 import { checkAdminToken, listCoins } from '../lib/api';
-import { claimCreatorFees, claimPlatformFees, createPlatform, creatorFees, platformAddressFor, platformFees, platformPoolFees, poolDiagnostics, type PoolDiag, type PoolFee } from '../lib/launchlab';
+import { claimCreatorFees, claimPlatformFees, createPlatform, creatorFees, platformAddressFor, platformFees, platformPoolFees, poolDiagnostics, updatePlatformFee, type PoolDiag, type PoolFee } from '../lib/launchlab';
 
 // Two jobs, both signed in the browser with any wallet Phantom supports (a Ledger too), so no key file ever sits on a server:
 //  1. one-time setup of Pawpad's own Raydium LaunchLab platform, which makes the site's trading fee go to your wallet
@@ -92,6 +92,7 @@ function AdminPanel() {
   const [made, setMade] = useState('');
   const [feePct, setFeePct] = useState('1');
   const [creatorPct, setCreatorPct] = useState('0');
+  const [newFee, setNewFee] = useState('');
   const [name, setName] = useState('Pawpad');
 
   const me = wallet.publicKey?.toBase58() ?? '';
@@ -222,6 +223,23 @@ function AdminPanel() {
             {busy ? 'Claiming…' : 'Claim site fee'}
           </button>
         </>
+      )}
+
+      {PLATFORM_ID && allowed && (
+        <div className="field">
+          <label htmlFor="nf">Change the site fee (%)</label>
+          <div className="row2" style={{ gridTemplateColumns: '120px auto', alignItems: 'center' }}>
+            <input id="nf" inputMode="decimal" value={newFee} placeholder={platformFeePct !== null ? String(platformFeePct) : ''} onChange={(e) => setNewFee(e.target.value.replace(/[^0-9.]/g, ''))} />
+            <button
+              className="btn"
+              disabled={busy || newFee === '' || !(Number(newFee) >= 0 && Number(newFee) <= 2)}
+              onClick={() => run(() => updatePlatformFee(connection, wallet, Number(newFee) * 100), () => `Site fee changed to ${Number(newFee)}% for new trades.`).then(() => setNewFee(''))}
+            >
+              Update fee
+            </button>
+          </div>
+          <span className="muted small">0 to 2%. Applies to trades from now on; fees already earned are not affected. Only the wallet that created the platform can sign this.</span>
+        </div>
       )}
 
       {wallet.publicKey && PLATFORM_ID && (
