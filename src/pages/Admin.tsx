@@ -1,0 +1,144 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useConnection, useWallet } from '@solana/wallet-adapter-react';
+import { PublicKey } from '@solana/web3.js';
+import { PlatformConfig } from '@raydium-io/raydium-sdk-v2';
+import { CLUSTER, PLATFORM_ID, explorerTx } from '../config';
+import { claimCreatorFees, claimPlatformFees, createPlatform, creatorFees, platformAddressFor, platformFees } from '../lib/launchlab';
+
+// Two jobs, both signed in the browser with any wallet Phantom supports (a Ledger too), so no key file ever sits on a server:
+//  1. one-time setup of Pawpad's own Raydium LaunchLab platform, which makes the site's trading fee go to your wallet
+//  2. claiming that fee, and any creator fee a wallet has earned
+export default function Admin() {
+  const { connection } = useConnection();
+  const wallet = useWallet();
+  const [msg, setMsg] = useState('');
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [owner, setOwner] = useState(''); // the platform's claim wallet, read from the chain
+  const [waiting, setWaiting] = useState<number | null>(null);
+  const [mine, setMine] = useState<number | null>(null);
+  const [made, setMade] = useState('');
+  const [feePct, setFeePct] = useState('1');
+  const [creatorPct, setCreatorPct] = useState('0');
+  const [name, setName] = useState('Pawpad');
+
+  const me = wallet.publicKey?.toBase58() ?? '';
+  const allowed = !!me && (!owner || me === owner);
+
+  const load = useCallback(async () => {
+    setMsg('');
+    try {
+      if (PLATFORM_ID) {
+        const info = await connection.getAccountInfo(new PublicKey(PLATFORM_ID));
+        if (!info) throw new Error('The platform account was not found on this network. Check VITE_PLATFORM_ID and the network.');
+        setOwner(PlatformConfig.decode(info.data).platformClaimFeeWallet.toBase58());
+        setWaiting(await platformFees(connection));
+      }
+      if (wallet.publicKey) setMine(await creatorFees(connection, wallet.publicKey));
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Could not load fees.');
+    }
+  }, [connection, wallet.publicKey]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function run(what: () => Promise<string>, done: (s: string) => string) {
+    setBusy(true);
+    setMsg('');
+    setLink('');
+    try {
+      const out = await what();
+      setMsg(done(out));
+      if (/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(out)) setLink(explorerTx(out));
+      await load();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'That did not go through.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const setup = () =>
+    run(
+      async () => {
+        const id = await createPlatform(connection, wallet, {
+          feeBps: Number(feePct) * 100, creatorFeeBps: Number(creatorPct) * 100, name: name.trim() || 'Pawpad', web: window.location.origin, img: `${window.location.origin}/favicon.svg`,
+        });
+        setMade(id);
+        return id;
+      },
+      () => 'Platform ready.',
+    );
+
+  return (
+    <div className="wrap page">
+      <h2>Fees</h2>
+      {!wallet.publicKey && <p className="muted">Connect your wallet.</p>}
+
+      {!PLATFORM_ID && wallet.publicKey && (
+        <>
+          <p>
+            This site has no platform yet, so coins launch as plain tokens and nothing earns fees. Creating one is a one-time step on {CLUSTER}. The
+            platform belongs to the wallet you connect now, and its fee is paid to that same wallet.
+          </p>
+          <div className="field">
+            <label htmlFor="pn">Platform name</label>
+            <input id="pn" value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="pf">Site fee on every trade (%)</label>
+            <input id="pf" inputMode="decimal" value={feePct} onChange={(e) => setFeePct(e.target.value)} />
+            <span className="muted small">0 to 2. Raydium adds its own protocol fee on top.</span>
+          </div>
+          <div className="field">
+            <label htmlFor="pc">Creator fee (%)</label>
+            <input id="pc" inputMode="decimal" value={creatorPct} onChange={(e) => setCreatorPct(e.target.value)} />
+            <span className="muted small">0 to 0.5. Paid to the coin's creator.</span>
+          </div>
+          <p className="muted small">The platform address for this wallet will be {platformAddressFor(wallet.publicKey).toBase58()}.</p>
+          <button className="btn primary" disabled={busy} onClick={setup}>
+            {busy ? 'Creating…' : 'Create platform'}
+          </button>
+        </>
+      )}
+
+      {made && (
+        <p className="success" role="status">
+          Your platform address is <b className="mono">{made}</b>. Put it in <code>VITE_PLATFORM_ID</code> and <code>PLATFORM_ID</code>, then redeploy (the VITE_ one is read at build time).
+        </p>
+      )}
+
+      {PLATFORM_ID && wallet.publicKey && !allowed && (
+        <p className="muted">
+          This wallet cannot claim the site's fee. The platform's claim wallet is <span className="mono">{owner}</span>. Connect that wallet to claim.
+        </p>
+      )}
+      {PLATFORM_ID && allowed && (
+        <>
+          <p>
+            Site fee waiting: <b className="mono">{waiting === null ? '…' : waiting.toFixed(6)} SOL</b>
+          </p>
+          <button className="btn primary" disabled={busy || !waiting} onClick={() => run(() => claimPlatformFees(connection, wallet), () => 'Claimed the site fee.')}>
+            {busy ? 'Claiming…' : 'Claim site fee'}
+          </button>
+        </>
+      )}
+
+      {wallet.publicKey && PLATFORM_ID && (
+        <>
+          <p>
+            Creator fee waiting for this wallet: <b className="mono">{mine === null ? '…' : mine.toFixed(6)} SOL</b>
+          </p>
+          <button className="btn" disabled={busy || !mine} onClick={() => run(() => claimCreatorFees(connection, wallet), () => 'Claimed your creator fee.')}>
+            Claim creator fee
+          </button>
+        </>
+      )}
+
+      {msg && <p className="status" role="status">{msg}</p>}
+      {link && <p className="small"><a href={link} target="_blank" rel="noreferrer">View transaction</a></p>}
+    </div>
+  );
+}
